@@ -1,0 +1,40 @@
+html,
+body {
+  font-family: "游ゴシック", "Yu Gothic", "YuGothic", "Hiragino Kaku Gothic ProN", sans-serif;
+}
+
+.card-item {
+  display: block;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: background-color 0.12s ease;
+}
+
+.card-item:hover {
+  background-color: #f9fafb;
+}
+
+.card-item.is-selected {
+  background-color: #fdf3ee;
+  border-left-color: #c15f3c;
+}
+
+.card-name {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #111827;
+  margin-bottom: 0.125rem;
+}
+
+.card-company {
+  font-size: 0.8rem;
+  color: #4b5563;
+}
+
+.card-title-text {
+  font-size: 0.75rem;
+  color: #9ca3af;
+  margin-top: 0.125rem;
+}

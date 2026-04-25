@@ -10,10 +10,11 @@
 |---|---|
 | マークアップ | HTML5（`index.html` 1枚） |
 | スタイル | Tailwind CSS（CDN読み込み） + `styles.css`（補助のみ） |
-| スクリプト | JavaScript（vanilla、ES2020+、フレームワーク禁止） |
-| 永続化 | ブラウザの `localStorage` |
-| ビルド | なし（npm・bundler・トランスパイラすべて使わない） |
-| 外部通信 | なし（API・CDN経由のTailwind以外は読み込まない） |
+| スクリプト | JavaScript（vanilla、ES2020+、ESモジュール、フレームワーク禁止） |
+| 永続化 | Supabase（PostgreSQL）。テーブル: `cards`、Publishable key 経由で全操作 |
+| ビルド | Vite（dev サーバ・本番ビルドのみ。トランスパイラ／フレームワークは使わない） |
+| 環境変数 | `.env` で `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` を管理 |
+| 外部通信 | Supabase REST／Realtime のみ。それ以外の外部APIは追加しない |
 
 ---
 
@@ -21,14 +22,18 @@
 
 ```
 card-demo/
-├── index.html      # マークアップ・Tailwind CDN読み込み・ルートDOM
-├── app.js          # 全ロジック（CRUD・描画・イベント・localStorage）
-├── styles.css      # Tailwindで賄えない補助スタイルのみ
-├── CLAUDE.md       # 本ファイル（開発規約）
-└── spec.md         # 仕様書
+├── index.html        # マークアップ・Tailwind CDN読み込み・ルートDOM
+├── app.js            # CRUD・描画・イベント（ESモジュール）
+├── supabase.js       # Supabaseクライアント初期化（env読み込み）
+├── styles.css        # Tailwindで賄えない補助スタイルのみ
+├── package.json      # Vite/Supabase依存
+├── vite.config.js    # Vite設定（最小限）
+├── .env              # Supabase鍵（gitignore対象）
+├── CLAUDE.md         # 本ファイル（開発規約）
+└── spec.md           # 仕様書
 ```
 
-- ファイルは index.html / app.js / styles.css の **3枚で完結** させる。追加ファイルは作らない。
+- フロント実装は index.html / app.js / supabase.js / styles.css の **4枚で完結** させる。追加ファイルは作らない（設定系は除く）。
 - 画像・アイコンはインラインSVGかUnicode絵文字で賄う（外部画像ファイル禁止）。
 
 ---
@@ -55,7 +60,7 @@ card-demo/
 - **関数は50行以内**。超えたら分割する。
 - **ネストは3段階まで**。早期リターン・ガード節で平坦化する。
 - **変数宣言は `const` を優先**。再代入が必要なものだけ `let`。`var` は禁止。
-- **グローバル汚染禁止**：`app.js` 全体を即時実行関数 `(() => { ... })()` で包む。
+- **ESモジュールでスコープ分離**：`app.js` は `<script type="module">` で読み込まれるため、トップレベルがそのままモジュールスコープになる。IIFEでは包まない。
 - **DOM参照はキャッシュ** する（都度 `getElementById` を呼ばない）。
 - **イベントリスナーは集約** する。可能な限りイベントデリゲーションを使う。
 - **`any` 相当のゆるい扱い禁止**：引数が来ないケースは早期returnで弾く。
@@ -70,28 +75,29 @@ card-demo/
 
 ## 4. データ構造
 
-### 4.1 名刺1件のオブジェクト
+### 4.1 名刺1件のオブジェクト（DB と一致、snake_case）
 
 ```js
 {
-  id: "1714012345678",          // 文字列、Date.now() ベースで自動採番
-  name: "山田 太郎",             // 必須
-  company: "株式会社サンプル",   // 必須
-  title: "営業部長",             // 任意
-  email: "taro@example.com",    // 任意
-  phone: "03-1234-5678",        // 任意
-  memo: "展示会で名刺交換",     // 任意、複数行可
-  createdAt: "2026-04-24T09:00:00.000Z" // ISO文字列、必須
+  id: "550e8400-e29b-41d4-a716-446655440000", // uuid、Supabase が gen_random_uuid() で発行
+  name: "山田 太郎",                           // 必須
+  company: "株式会社サンプル",                 // 必須
+  title: "営業部長",                           // 任意（null可）
+  email: "taro@example.com",                  // 任意（null可）
+  phone: "03-1234-5678",                      // 任意（null可）
+  memo: "展示会で名刺交換",                   // 任意・複数行可（null可）
+  created_at: "2026-04-24T09:00:00.000Z"      // timestamptz、now() で自動付与
 }
 ```
 
-### 4.2 localStorage
+### 4.2 Supabase
 
-- **キー**: `meishi-cards`
-- **値**: 上記オブジェクトの配列（JSON文字列）
-- 読み込み: `JSON.parse(localStorage.getItem("meishi-cards") ?? "[]")`
-- 保存: `localStorage.setItem("meishi-cards", JSON.stringify(cards))`
-- 並び順は **作成日時の新しい順**（`createdAt` の降順）で表示する。保存時は順序不問。
+- **テーブル**: `public.cards`
+- **クライアント**: `@supabase/supabase-js`（`supabase.js` で初期化）
+- **読込**: `supabase.from('cards').select('*').order('created_at', { ascending: false })`
+- **書込**: `insert(payload).select().single()` ／ `update(payload).eq('id', id).select().single()` ／ `delete().eq('id', id)`
+- **任意項目**: 空文字は保存せず `null` に正規化する。
+- 並び順は **作成日時の新しい順**（`created_at` の降順）で表示する。サーバ側で `order` 指定するためフロントの再ソート不要。
 
 ---
 
@@ -113,12 +119,12 @@ card-demo/
 
 ## 6. やってはいけないこと
 
-- `npm install` / `package.json` の作成 — ビルド環境は作らない
-- webpack / vite / parcel / esbuild など **バンドラ禁止**
-- React / Vue / Svelte などの **フレームワーク禁止**
-- サーバーサイド（Node.js / Express / Next.js API など）の導入禁止
-- localStorage 以外の永続化（IndexedDB・外部DB・クラウドストレージ）
-- 外部API呼び出し（`fetch` による通信）
+- React / Vue / Svelte などの **フレームワーク禁止**（vanilla JS のまま）
+- TypeScript / Babel / SWC などの **トランスパイラ禁止**（Vite は dev サーバ・本番ビルドのみ使う）
+- サーバーサイド（Node.js / Express / Next.js API など）の導入禁止（DBアクセスは Supabase のクライアント直叩きで完結）
+- Supabase 以外の永続化先（IndexedDB・他DB・別クラウドストレージ）の追加
+- Supabase 以外の外部API呼び出し
 - 外部画像ファイルのダウンロード・同梱
 - モバイル対応のためのCSS追加（PC表示のみで十分）
 - OCR・画像解析関連のライブラリ導入
+- **秘密鍵（service_role key）をフロント／.env に書く**こと。フロントで使うのは Publishable key のみ。

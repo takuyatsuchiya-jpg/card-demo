@@ -1,0 +1,18 @@
+{
+  "name": "card-demo",
+  "private": true,
+  "version": "0.2.0",
+  "description": "名刺管理デモ（Supabase + Vite）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.4"
+  },
+  "devDependencies": {
+    "vite": "^5.4.10"
+  }
+}
